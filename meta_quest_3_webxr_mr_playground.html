@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meta Quest 3 — WebXR & Mixed Reality Лаборатория</title>
+    <!-- Tailwind CSS за модерен и адаптивен интерфейс -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #07090e;
+            color: #f8fafc;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Персонализиран скролбар за панела с инструкции */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.4);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(56, 189, 248, 0.7);
+        }
+        /* Стилизация на бутоните на Three.js VRButton / ARButton, ако се появят */
+        #VRButton, #ARButton {
+            position: static !important;
+            width: auto !important;
+            padding: 12px 20px !important;
+            border-radius: 12px !important;
+            font-family: 'Inter', sans-serif !important;
+            font-weight: 600 !important;
+            font-size: 14px !important;
+            letter-spacing: 0.02em !important;
+            cursor: pointer !important;
+            transition: all 0.2s ease !important;
+            opacity: 1 !important;
+            border: 1px solid rgba(56, 189, 248, 0.4) !important;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4) !important;
+        }
+        #VRButton {
+            background: linear-gradient(135deg, #0284c7, #4f46e5) !important;
+            color: #ffffff !important;
+        }
+        #VRButton:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 24px rgba(56, 189, 248, 0.4) !important;
+        }
+        #ARButton {
+            background: linear-gradient(135deg, #059669, #0d9488) !important;
+            color: #ffffff !important;
+            border-color: rgba(52, 211, 153, 0.4) !important;
+        }
+        #ARButton:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 24px rgba(16, 185, 129, 0.4) !important;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+    <!-- 3D Сцена Контейнер -->
+    <div id="canvas-container" class="absolute inset-0 z-0"></div>
+
+    <!-- Горен HUD панел: Заглавие и WebXR Статус -->
+    <header class="absolute top-0 left-0 right-0 z-10 pointer-events-none p-4 sm:p-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <!-- Лого и заглавие -->
+        <div class="pointer-events-auto bg-slate-950/80 backdrop-blur-md border border-slate-800/80 rounded-2xl px-5 py-3.5 shadow-2xl flex items-center gap-3.5">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+                <!-- Quest 3 Headset SVG Икона -->
+                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 10a4 4 0 014-4h10a4 4 0 014 4v4a4 4 0 01-4 4h-2.5l-1.5-2h-2l-1.5 2H7a4 4 0 01-4-4v-4z" />
+                    <circle cx="8.5" cy="11.5" r="1.5" fill="currentColor" />
+                    <circle cx="15.5" cy="11.5" r="1.5" fill="currentColor" />
+                </svg>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">Meta Quest 3 WebXR Лаборатория</h1>
+                    <span class="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 rounded-full">v3.0 MR/VR</span>
+                </div>
+                <p class="text-xs text-slate-400">Интерактивен полигон за VR, Color Passthrough AR, Hand Tracking и Haptics</p>
+            </div>
+        </div>
+
+        <!-- Диагностичен статус бар (WebXR API проверка) -->
+        <div class="pointer-events-auto bg-slate-950/80 backdrop-blur-md border border-slate-800/80 rounded-2xl px-4 py-3 shadow-2xl flex flex-wrap items-center gap-3 text-xs">
+            <div class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800">
+                <span id="dot-vr" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                <span class="text-slate-300 font-medium">VR Режим:</span>
+                <span id="status-vr" class="font-semibold text-amber-300">Проверка...</span>
+            </div>
+            <div class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800">
+                <span id="dot-ar" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                <span class="text-slate-300 font-medium">MR Passthrough:</span>
+                <span id="status-ar" class="font-semibold text-amber-300">Проверка...</span>
+            </div>
+            <div class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800">
+                <span class="text-slate-400">FPS:</span>
+                <span id="fps-counter" class="font-mono font-bold text-cyan-400">60</span>
+            </div>
+            <button id="toggle-guide-btn" class="px-3 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 font-medium transition flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span>Ръководство стъпка по стъпка</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Ляв/Десен Страничен Панел: Подробно ръководство стъпка по стъпка на български -->
+    <aside id="guide-panel" class="absolute top-28 right-4 sm:right-6 bottom-24 w-[calc(100%-2rem)] sm:w-96 z-20 bg-slate-950/90 backdrop-blur-xl border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden transition-all duration-300">
+        <div class="p-4 border-b border-slate-800/80 flex justify-between items-center bg-slate-900/50">
+            <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                <h2 class="font-semibold text-sm text-white">Ръководство за Meta Quest 3</h2>
+            </div>
+            <button id="close-guide-btn" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+
+        <div class="p-4 overflow-y-auto space-y-4 text-xs leading-relaxed text-slate-300">
+            <!-- Важно предупреждение за HTTPS -->
+            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200">
+                <p class="font-semibold text-amber-300 mb-1">⚠️ Задължително изискване: HTTPS връзка</p>
+                <p>Браузърът на Meta Quest блокира WebXR при отваряне на локален <code class="bg-slate-900 px-1 rounded">file://</code> или некриптиран <code class="bg-slate-900 px-1 rounded">http://</code> адрес. Използвайте HTTPS хостинг (GitHub Pages, Vercel, Netlify) или тунел (<code class="bg-slate-900 px-1 rounded">ngrok</code> / <code class="bg-slate-900 px-1 rounded">localhost</code> през USB кабел).</p>
+            </div>
+
+            <!-- Стъпка 1 -->
+            <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+                <div class="flex items-center gap-2">
+                    <span class="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-400 font-bold flex items-center justify-center text-[11px]">1</span>
+                    <h3 class="font-semibold text-white text-sm">Тест на компютър (Desktop режим)</h3>
+                </div>
+                <p>В момента виждате 3D сцената в браузъра. Задръжте <strong>ляв бутон на мишката</strong>, за да въртите камерата, <strong>скрола</strong> за приближаване, и <strong>кликнете върху 3D обектите</strong>, за да тествате смяна на цветове, пулсации и стрелба по мишените.</p>
+            </div>
+
+            <!-- Стъпка 2 -->
+            <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+                <div class="flex items-center gap-2">
+                    <span class="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-400 font-bold flex items-center justify-center text-[11px]">2</span>
+                    <h3 class="font-semibold text-white text-sm">Отваряне в Meta Quest Browser</h3>
+                </div>
+                <p>Сложете очилата <strong>Meta Quest 3</strong>, отворете вградения <strong>Meta Quest Browser</strong> и заредете адреса на това приложение. Ако разработвате локално на PC, свържете Quest 3 с USB-C кабел и отворете <code class="bg-slate-950 px-1.5 py-0.5 rounded text-cyan-300">chrome://inspect</code> в Chrome на компютъра за Port Forwarding (порт 8080/5500).</p>
+            </div>
+
+            <!-- Стъпка 3 -->
+            <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+                <div class="flex items-center gap-2">
+                    <span class="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-400 font-bold flex items-center justify-center text-[11px]">3</span>
+                    <h3 class="font-semibold text-white text-sm">Избор: Пълен VR или Mixed Reality</h3>
+                </div>
+                <ul class="list-disc pl-4 space-y-1 text-slate-300">
+                    <li><strong class="text-cyan-300">Влез в VR (Immersive VR):</strong> Потапя ви в изцяло виртуална космическа лаборатория с неонова мрежа и звездни частици.</li>
+                    <li><strong class="text-emerald-300">Mixed Reality (Passthrough AR):</strong> Скрива виртуалното небе и под, активирайки цветните камери на Quest 3 — 3D обектите ще плават директно във вашата реална стая!</li>
+                </ul>
+            </div>
+
+            <!-- Стъпка 4 -->
+            <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+                <div class="flex items-center gap-2">
+                    <span class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 font-bold flex items-center justify-center text-[11px]">4</span>
+                    <h3 class="font-semibold text-white text-sm">Контролери, Хаптика и Hand Tracking</h3>
+                </div>
+                <ul class="list-disc pl-4 space-y-1 text-slate-300">
+                    <li><strong>Touch Plus Контролери:</strong> Насочете лазерните лъчи към обектите и натиснете <strong>Trigger (спусъка)</strong>. При уцелване на плаващите мишени ще усетите физическа вибрация (Haptic Feedback).</li>
+                    <li><strong>Hand Tracking (Без контролери):</strong> Оставете контролерите на масата. Quest 3 автоматично ще визуализира вашите 3D ръце. Съберете палец и показалец (<strong>Pinch жест</strong>), за да създавате светещи енергийни сфери във въздуха!</li>
+                </ul>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Долен Контролен Панел: Бутони за VR / AR и Бързи действия -->
+    <footer class="absolute bottom-0 left-0 right-0 z-10 pointer-events-none p-4 sm:p-6 flex flex-col sm:flex-row justify-between items-center gap-4">
+        <!-- Интерактивни действия за десктоп и тест -->
+        <div class="pointer-events-auto bg-slate-950/85 backdrop-blur-md border border-slate-800/80 rounded-2xl p-2.5 shadow-2xl flex flex-wrap items-center justify-center gap-2">
+            <button id="btn-spawn-orb" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-cyan-300 border border-slate-700 transition flex items-center gap-1.5">
+                <span>✨ Създай енергийна сфера</span>
+            </button>
+            <button id="btn-toggle-passthrough-sim" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-emerald-300 border border-slate-700 transition flex items-center gap-1.5">
+                <span>👁️ Симулирай MR фон</span>
+            </button>
+            <button id="btn-reset-targets" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-indigo-300 border border-slate-700 transition flex items-center gap-1.5">
+                <span>🎯 Нулирай мишени (<span id="score-display">0</span>)</span>
+            </button>
+        </div>
+
+        <!-- Контейнер за официалните WebXR бутони (VRButton и ARButton) -->
+        <div id="xr-buttons-container" class="pointer-events-auto flex flex-wrap items-center justify-center gap-3">
+            <!-- Тук JavaScript динамично ще постави VR и AR бутоните -->
+        </div>
+    </footer>
+
+    <!-- Тоуст съобщение за обратна връзка (вместо alert) -->
+    <div id="toast-notification" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-all duration-300 bg-slate-900/95 border border-cyan-500/40 text-cyan-200 px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+        <span id="toast-text">Готово за WebXR тест</span>
+    </div>
+
+    <!-- Import Map за модерно зареждане на Three.js и WebXR модулите -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { XRControllerModelFactory } from 'three/addons/webxr/XRControllerModelFactory.js';
+        import { XRHandModelFactory } from 'three/addons/webxr/XRHandModelFactory.js';
+
+        // ============================================================================
+        // 1. ГЛОБАЛНИ ПРОМЕНЛИВИ И СЪСТОЯНИЕ НА ПРИЛОЖЕНИЕТО
+        // ============================================================================
+        let camera, scene, renderer, controls;
+        let controller1, controller2;
+        let controllerGrip1, controllerGrip2;
+        let hand1, hand2;
+
+        // Групи за разделяне на VR обкръжението от Mixed Reality (Passthrough) обектите
+        const vrEnvironmentGroup = new THREE.Group();
+        const interactiveObjects = []; // Скулптури за клик/докосване
+        const targetOrbs = [];         // Мишени за хаптичен тест
+        const spawnedOrbs = [];        // Сфери, създадени с Hand Pinch или бутон
+
+        // Raycaster за взаимодействие с мишка (Desktop) и контролери (VR/MR)
+        const raycaster = new THREE.Raycaster();
+        const tempMatrix = new THREE.Matrix4();
+        const pointer = new THREE.Vector2();
+        let hoveredObject = null;
+
+        // 3D Информационно табло вътре в VR/MR пространството
+        let spatialHudMesh, spatialHudCanvas, spatialHudContext, spatialHudTexture;
+
+        // Статистика и телеметрия
+        let score = 0;
+        let activeMode = 'DESKTOP'; // 'DESKTOP', 'VR', 'AR'
+        let simulatedPassthrough = false;
+        let lastFrameTime = performance.now();
+        let frameCount = 0;
+
+        // Аудио синтезатор (Web Audio API) за звукови ефекти без външни файлове
+        let audioCtx = null;
+
+        // ============================================================================
+        // 2. ИНИЦИАЛИЗАЦИЯ НА СЦЕНАТА, РЕНДЕРЪРА И WEBXR
+        // ============================================================================
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // Създаване на сцена
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x07090e);
+            scene.fog = new THREE.FogExp2(0x07090e, 0.035);
+            scene.add(vrEnvironmentGroup);
+
+            // Камера (позиционирана на височина ~1.6м - среден човешки ръст)
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.05, 100);
+            camera.position.set(0, 1.6, 2.4);
+
+            // WebGLRenderer с активиран alpha канал (задължително за Quest 3 Color Passthrough!)
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.2;
+            renderer.xr.enabled = true;
+            // Задаваме local-floor, за да съвпада подът в VR/MR с реалния под на стаята
+            renderer.xr.setReferenceSpaceType('local-floor');
+            container.appendChild(renderer.domElement);
+
+            // OrbitControls за оглед на компютър преди влизане в очилата
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.target.set(0, 1.3, -1.2);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxDistance = 12;
+            controls.minDistance = 0.5;
+            controls.update();
+
+            // Осветление
+            setupLighting();
+
+            // Виртуална среда (скрива се автоматично при Passthrough AR)
+            buildVREnvironment();
+
+            // Интерактивни 3D обекти и мишени
+            buildInteractiveSculptures();
+            spawnShootingTargets();
+
+            // Вградено 3D телеметрично табло вътре в сцената
+            createSpatialTelemetryBoard();
+
+            // Настройка на Meta Quest 3 контролери и Hand Tracking
+            setupXRControllersAndHands();
+
+            // Проверка на браузъра за WebXR поддръжка и създаване на VR / AR бутони
+            setupWebXRButtons();
+
+            // Събития за мишка, докосване и преоразмеряване
+            setupEventListeners();
+
+            // Стартиране на главния цикъл на рендиране (изисква се setAnimationLoop за WebXR!)
+            renderer.setAnimationLoop(render);
+        }
+
+        // ============================================================================
+        // 3. ОСВЕТЛЕНИЕ И ВИРТУАЛНО ОБКРЪЖЕНИЕ
+        // ============================================================================
+        function setupLighting() {
+            const hemiLight = new THREE.HemisphereLight(0x38bdf8, 0x1e1b4b, 1.1);
+            hemiLight.position.set(0, 5, 0);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1.8);
+            dirLight.position.set(3, 5, 3);
+            scene.add(dirLight);
+
+            const accentLight1 = new THREE.PointLight(0x06b6d4, 3, 8);
+            accentLight1.position.set(-2, 2, -1.5);
+            scene.add(accentLight1);
+
+            const accentLight2 = new THREE.PointLight(0x818cf8, 3, 8);
+            accentLight2.position.set(2, 1.8, -1.5);
+            scene.add(accentLight2);
+        }
+
+        function buildVREnvironment() {
+            // Неонова подова мрежа
+            const gridHelper = new THREE.GridHelper(24, 48, 0x0ea5e9, 0x1e293b);
+            gridHelper.position.y = 0;
+            vrEnvironmentGroup.add(gridHelper);
+
+            // Светлинен кръг на пода, маркиращ центъра на игралната зона
+            const ringGeo = new THREE.RingGeometry(1.15, 1.2, 64);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.45
+            });
+            const floorRing = new THREE.Mesh(ringGeo, ringMat);
+            floorRing.rotation.x = -Math.PI / 2;
+            floorRing.position.y = 0.005;
+            vrEnvironmentGroup.add(floorRing);
+
+            // Звездни частици във въздуха за усещане за дълбочина в VR
+            const starGeo = new THREE.BufferGeometry();
+            const starCount = 450;
+            const starPositions = new Float32Array(starCount * 3);
+            for (let i = 0; i < starCount * 3; i += 3) {
+                starPositions[i] = (Math.random() - 0.5) * 22;
+                starPositions[i + 1] = Math.random() * 10 + 0.3;
+                starPositions[i + 2] = (Math.random() - 0.5) * 22;
+            }
+            starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+            const starMat = new THREE.PointsMaterial({
+                color: 0x7dd3fc,
+                size: 0.04,
+                transparent: true,
+                opacity: 0.65
+            });
+            const starField = new THREE.Points(starGeo, starMat);
+            vrEnvironmentGroup.add(starField);
+        }
+
+        // ============================================================================
+        // 4. ИНТЕРАКТИВНИ 3D СКУЛПТУРИ И МИШЕНИ ЗА ХАПТИЧЕН ТЕСТ
+        // ============================================================================
+        function buildInteractiveSculptures() {
+            const palette = [0x06b6d4, 0x6366f1, 0x10b981, 0xf59e0b, 0xec4899];
+
+            // 1. Централен TorusKnot (възел)
+            const knotGeo = new THREE.TorusKnotGeometry(0.24, 0.075, 128, 32);
+            const knotMat = new THREE.MeshStandardMaterial({
+                color: palette[0],
+                metalness: 0.35,
+                roughness: 0.2,
+                emissive: 0x06b6d4,
+                emissiveIntensity: 0.15
+            });
+            const knotMesh = new THREE.Mesh(knotGeo, knotMat);
+            knotMesh.position.set(0, 1.35, -1.4);
+            knotMesh.userData = {
+                name: 'Квантов възел',
+                baseY: 1.35,
+                phase: 0,
+                palette,
+                colorIndex: 0,
+                type: 'sculpture'
+            };
+            scene.add(knotMesh);
+            interactiveObjects.push(knotMesh);
+
+            // 2. Ляв кристален Икосаедър
+            const icoGeo = new THREE.IcosahedronGeometry(0.24, 0);
+            const icoMat = new THREE.MeshPhysicalMaterial({
+                color: palette[1],
+                metalness: 0.1,
+                roughness: 0.1,
+                transmission: 0.45,
+                thickness: 0.5,
+                emissive: 0x4f46e5,
+                emissiveIntensity: 0.2
+            });
+            const icoMesh = new THREE.Mesh(icoGeo, icoMat);
+            icoMesh.position.set(-0.75, 1.35, -1.25);
+            icoMesh.userData = {
+                name: 'MR Кристал',
+                baseY: 1.35,
+                phase: 1.5,
+                palette,
+                colorIndex: 1,
+                type: 'sculpture'
+            };
+            scene.add(icoMesh);
+            interactiveObjects.push(icoMesh);
+
+            // 3. Десен Октаедър с орбитален пръстен
+            const octGroup = new THREE.Group();
+            const octGeo = new THREE.OctahedronGeometry(0.22, 0);
+            const octMat = new THREE.MeshStandardMaterial({
+                color: palette[2],
+                metalness: 0.6,
+                roughness: 0.2,
+                emissive: 0x059669,
+                emissiveIntensity: 0.2
+            });
+            const octMesh = new THREE.Mesh(octGeo, octMat);
+            octMesh.position.set(0.75, 1.35, -1.25);
+            octMesh.userData = {
+                name: 'Енергийно ядро',
+                baseY: 1.35,
+                phase: 3.0,
+                palette,
+                colorIndex: 2,
+                type: 'sculpture'
+            };
+            scene.add(octMesh);
+            interactiveObjects.push(octMesh);
+        }
+
+        function spawnShootingTargets() {
+            // Премахване на стари мишени при рестарт
+            targetOrbs.forEach(t => {
+                scene.remove(t);
+                const idx = interactiveObjects.indexOf(t);
+                if (idx > -1) interactiveObjects.splice(idx, 1);
+            });
+            targetOrbs.length = 0;
+
+            const positions = [
+                [-1.1, 1.85, -1.8],
+                [0, 1.95, -2.0],
+                [1.1, 1.85, -1.8],
+                [-0.55, 0.9, -1.5],
+                [0.55, 0.9, -1.5]
+            ];
+
+            positions.forEach((pos, i) => {
+                const geo = new THREE.SphereGeometry(0.11, 24, 24);
+                const mat = new THREE.MeshStandardMaterial({
+                    color: 0xf43f5e,
+                    emissive: 0xe11d48,
+                    emissiveIntensity: 0.5,
+                    roughness: 0.25
+                });
+                const target = new THREE.Mesh(geo, mat);
+                target.position.set(pos[0], pos[1], pos[2]);
+                target.userData = {
+                    name: `Хаптична мишена #${i + 1}`,
+                    baseY: pos[1],
+                    phase: i * 1.1,
+                    type: 'target'
+                };
+                scene.add(target);
+                targetOrbs.push(target);
+                interactiveObjects.push(target);
+            });
+        }
+
+        // Създаване на светеща сфера (при Hand Tracking Pinch жест или бутон)
+        function createEnergyOrb(position) {
+            const colors = [0x38bdf8, 0x34d399, 0xa78bfa, 0xfbbf24, 0xf472b6];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+
+            const geo = new THREE.SphereGeometry(0.055, 20, 20);
+            const mat = new THREE.MeshStandardMaterial({
+                color,
+                emissive: color,
+                emissiveIntensity: 0.8,
+                roughness: 0.1
+            });
+            const orb = new THREE.Mesh(geo, mat);
+
+            if (position) {
+                orb.position.copy(position);
+            } else {
+                orb.position.set(
+                    (Math.random() - 0.5) * 1.4,
+                    1.1 + Math.random() * 0.7,
+                    -0.9 - Math.random() * 0.7
+                );
+            }
+
+            orb.userData = {
+                velocity: new THREE.Vector3(
+                    (Math.random() - 0.5) * 0.004,
+                    0.002 + Math.random() * 0.003,
+                    (Math.random() - 0.5) * 0.004
+                ),
+                life: 1.0
+            };
+
+            scene.add(orb);
+            spawnedOrbs.push(orb);
+            playSynthTone(620, 0.12, 'sine');
+
+            // Ограничаваме максималния брой сфери до 40 за стабилни 90/120 FPS на Quest 3
+            if (spawnedOrbs.length > 40) {
+                const oldest = spawnedOrbs.shift();
+                scene.remove(oldest);
+            }
+        }
+
+        // ============================================================================
+        // 5. ВГРАДЕНО 3D ТЕЛЕМЕТРИЧНО ТАБЛО В ПРОСТРАНСТВОТО (ЗА ВЪТРЕ В ОЧИЛАТА)
+        // ============================================================================
+        function createSpatialTelemetryBoard() {
+            spatialHudCanvas = document.createElement('canvas');
+            spatialHudCanvas.width = 768;
+            spatialHudCanvas.height = 384;
+            spatialHudContext = spatialHudCanvas.getContext('2d');
+
+            spatialHudTexture = new THREE.CanvasTexture(spatialHudCanvas);
+            spatialHudTexture.colorSpace = THREE.SRGBColorSpace;
+
+            const boardGeo = new THREE.PlaneGeometry(1.1, 0.55);
+            const boardMat = new THREE.MeshBasicMaterial({
+                map: spatialHudTexture,
+                transparent: true,
+                side: THREE.DoubleSide
+            });
+
+            spatialHudMesh = new THREE.Mesh(boardGeo, boardMat);
+            spatialHudMesh.position.set(0, 0.65, -1.35);
+            spatialHudMesh.rotation.x = -0.25;
+            scene.add(spatialHudMesh);
+
+            updateSpatialTelemetryBoard('Готов за тест');
+        }
+
+        function updateSpatialTelemetryBoard(lastActionText) {
+            if (!spatialHudContext) return;
+            const ctx = spatialHudContext;
+
+            // Фон на 3D панела
+            ctx.clearRect(0, 0, 768, 384);
+            ctx.fillStyle = 'rgba(10, 15, 28, 0.88)';
+            ctx.beginPath();
+            ctx.roundRect(12, 12, 744, 360, 28);
+            ctx.fill();
+
+            // Неонова рамка
+            ctx.strokeStyle = activeMode === 'AR' ? '#10b981' : '#38bdf8';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // Заглавие
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = 'bold 28px Inter, sans-serif';
+            ctx.fillText('META QUEST 3 — ПРОСТРАНСТВЕНА ТЕЛЕМЕТРИЯ', 40, 62);
+
+            // Режим
+            ctx.fillStyle = activeMode === 'AR' ? '#34d399' : '#38bdf8';
+            ctx.font = 'bold 22px Inter, sans-serif';
+            const modeLabel = activeMode === 'AR'
+                ? 'РЕЖИМ: MIXED REALITY (COLOR PASSTHROUGH)'
+                : activeMode === 'VR'
+                    ? 'РЕЖИМ: IMMERSIVE VR (ПЪЛНА ВИРТУАЛНА РЕАЛНОСТ)'
+                    : 'РЕЖИМ: DESKTOP ПРЕГЛЕД (СЛОЖЕТЕ QUEST 3)';
+            ctx.fillText(modeLabel, 40, 108);
+
+            // Разделител
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(40, 130);
+            ctx.lineTo(728, 130);
+            ctx.stroke();
+
+            // Инструкции вътре в VR/MR
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = '20px Inter, sans-serif';
+            ctx.fillText('• Насочете лазерния лъч и натиснете Trigger за смяна на цвят', 40, 172);
+            ctx.fillText('• Уцелете червените мишени за тест на Haptic вибрацията', 40, 210);
+            ctx.fillText('• Оставете контролерите и щипнете (Pinch) с пръсти за сфери', 40, 248);
+
+            // Статус и точки
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = 'bold 22px Inter, sans-serif';
+            ctx.fillText(`Последно действие: ${lastActionText}`, 40, 305);
+
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillText(`Уцелени мишени: ${score}`, 40, 342);
+
+            spatialHudTexture.needsUpdate = true;
+        }
+
+        // ============================================================================
+        // 6. META QUEST 3 КОНТРОЛЕРИ (TOUCH PLUS) И HAND TRACKING
+        // ============================================================================
+        function setupXRControllersAndHands() {
+            const controllerModelFactory = new XRControllerModelFactory();
+            const handModelFactory = new XRHandModelFactory();
+
+            // Лазерен лъч за контролерите
+            const lineGeo = new THREE.BufferGeometry().setFromPoints([
+                new THREE.Vector3(0, 0, 0),
+                new THREE.Vector3(0, 0, -4)
+            ]);
+            const lineMat = new THREE.LineBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.85
+            });
+
+            // Контролер 1 (Ляв / Първи)
+            controller1 = renderer.xr.getController(0);
+            controller1.addEventListener('selectstart', onXRSelectStart);
+            controller1.add(new THREE.Line(lineGeo, lineMat));
+            scene.add(controller1);
+
+            controllerGrip1 = renderer.xr.getControllerGrip(0);
+            controllerGrip1.add(controllerModelFactory.createControllerModel(controllerGrip1));
+            scene.add(controllerGrip1);
+
+            // Контролер 2 (Десен / Втори)
+            controller2 = renderer.xr.getController(1);
+            controller2.addEventListener('selectstart', onXRSelectStart);
+            controller2.add(new THREE.Line(lineGeo, lineMat.clone()));
+            scene.add(controller2);
+
+            controllerGrip2 = renderer.xr.getControllerGrip(1);
+            controllerGrip2.add(controllerModelFactory.createControllerModel(controllerGrip2));
+            scene.add(controllerGrip2);
+
+            // Hand Tracking (Проследяване на ръцете без контролери на Quest 3)
+            hand1 = renderer.xr.getHand(0);
+            hand1.add(handModelFactory.createHandModel(hand1, 'mesh'));
+            hand1.addEventListener('pinchstart', (event) => {
+                const indexTip = hand1.joints['index-finger-tip'];
+                const pos = indexTip ? indexTip.position : hand1.position;
+                createEnergyOrb(pos);
+                updateSpatialTelemetryBoard('Hand Tracking Pinch (Ръка 1)');
+            });
+            scene.add(hand1);
+
+            hand2 = renderer.xr.getHand(1);
+            hand2.add(handModelFactory.createHandModel(hand2, 'mesh'));
+            hand2.addEventListener('pinchstart', (event) => {
+                const indexTip = hand2.joints['index-finger-tip'];
+                const pos = indexTip ? indexTip.position : hand2.position;
+                createEnergyOrb(pos);
+                updateSpatialTelemetryBoard('Hand Tracking Pinch (Ръка 2)');
+            });
+            scene.add(hand2);
+        }
+
+        // Обработка на натискане на Trigger или Hand Pinch Raycast в VR/MR
+        function onXRSelectStart(event) {
+            const controller = event.target;
+
+            // Ако източникът е ръка (hand tracking), създаваме енергийна сфера на върха на показалеца
+            if (controller.userData && controller.userData.isHand) {
+                return;
+            }
+
+            tempMatrix.identity().extractRotation(controller.matrixWorld);
+            raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
+            raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+
+            const intersects = raycaster.intersectObjects(interactiveObjects, false);
+            if (intersects.length > 0) {
+                const hitObject = intersects[0].object;
+                handleObjectInteraction(hitObject, controller);
+            } else {
+                // Визуален импулс на лазерния лъч при празен изстрел
+                triggerHapticPulse(controller, 0.25, 40);
+                playSynthTone(320, 0.08, 'triangle');
+            }
+        }
+
+        // Изпращане на физическа вибрация към Meta Quest 3 Touch Plus контролерите
+        function triggerHapticPulse(controller, intensity = 0.8, durationMs = 100) {
+            try {
+                const session = renderer.xr.getSession();
+                if (!session) return;
+
+                for (const source of session.inputSources) {
+                    if (source.gamepad && source.gamepad.hapticActuators && source.gamepad.hapticActuators.length > 0) {
+                        source.gamepad.hapticActuators[0].pulse(intensity, durationMs);
+                    }
+                }
+            } catch (err) {
+                console.warn('Haptic API не е наличен за този вход:', err);
+            }
+        }
+
+        // Обща логика при клик (Desktop) или Trigger (VR/MR) върху 3D обект
+        function handleObjectInteraction(obj, controller = null) {
+            if (obj.userData.type === 'sculpture') {
+                // Смяна на цвета от палитрата
+                obj.userData.colorIndex = (obj.userData.colorIndex + 1) % obj.userData.palette.length;
+                const nextColor = obj.userData.palette[obj.userData.colorIndex];
+                obj.material.color.setHex(nextColor);
+                if (obj.material.emissive) {
+                    obj.material.emissive.setHex(nextColor);
+                }
+
+                // Пулсиращ мащаб
+                obj.scale.set(1.28, 1.28, 1.28);
+
+                triggerHapticPulse(controller, 0.5, 65);
+                playSynthTone(520 + obj.userData.colorIndex * 90, 0.14, 'sine');
+                showToast(`Взаимодействие с: ${obj.userData.name}`);
+                updateSpatialTelemetryBoard(`Цвят сменен: ${obj.userData.name}`);
+
+            } else if (obj.userData.type === 'target') {
+                // Уцелена мишена!
+                score += 1;
+                document.getElementById('score-display').textContent = score;
+
+                // Създаваме 3 малки енергийни сфери на мястото на мишената
+                for (let i = 0; i < 3; i++) {
+                    createEnergyOrb(obj.position);
+                }
+
+                // Преместваме мишената на нова случайна позиция
+                obj.position.set(
+                    (Math.random() - 0.5) * 2.4,
+                    0.85 + Math.random() * 1.2,
+                    -1.2 - Math.random() * 1.1
+                );
+                obj.userData.baseY = obj.position.y;
+
+                // Силна хаптична вибрация на Quest 3 контролера
+                triggerHapticPulse(controller, 1.0, 140);
+                playSynthTone(880, 0.18, 'sawtooth');
+                showToast(`🎯 Точно попадение! Точки: ${score}`);
+                updateSpatialTelemetryBoard(`Уцелена мишена! (+1 т.)`);
+            }
+        }
+
+        // ============================================================================
+        // 7. WEBXR СЕСИИ (VR И MIXED REALITY / COLOR PASSTHROUGH)
+        // ============================================================================
+        async function setupWebXRButtons() {
+            const buttonsContainer = document.getElementById('xr-buttons-container');
+            const vrStatusEl = document.getElementById('status-vr');
+            const vrDotEl = document.getElementById('dot-vr');
+            const arStatusEl = document.getElementById('status-ar');
+            const arDotEl = document.getElementById('dot-ar');
+
+            if (!('xr' in navigator)) {
+                vrStatusEl.textContent = 'Не се поддържа';
+                vrStatusEl.className = 'font-semibold text-rose-400';
+                vrDotEl.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+
+                arStatusEl.textContent = 'Не се поддържа';
+                arStatusEl.className = 'font-semibold text-rose-400';
+                arDotEl.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+
+                const infoBadge = document.createElement('div');
+                infoBadge.className = 'px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-300';
+                infoBadge.textContent = 'Отворете страницата в Meta Quest Browser за VR/MR бутони';
+                buttonsContainer.appendChild(infoBadge);
+                return;
+            }
+
+            // Проверка на immersive-vr
+            const isVRSupported = await navigator.xr.isSessionSupported('immersive-vr').catch(() => false);
+            if (isVRSupported) {
+                vrStatusEl.textContent = 'Готов (Quest 3)';
+                vrStatusEl.className = 'font-semibold text-cyan-400';
+                vrDotEl.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400';
+
+                const vrBtn = createCustomXRButton('immersive-vr', '🥽 Влез в VR Режим', 'VRButton');
+                buttonsContainer.appendChild(vrBtn);
+            } else {
+                vrStatusEl.textContent = 'Няма очила (Desktop)';
+                vrStatusEl.className = 'font-semibold text-slate-400';
+                vrDotEl.className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+            }
+
+            // Проверка на immersive-ar (Color Passthrough на Meta Quest 3)
+            const isARSupported = await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);
+            if (isARSupported) {
+                arStatusEl.textContent = 'Готов (Passthrough)';
+                arStatusEl.className = 'font-semibold text-emerald-400';
+                arDotEl.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+
+                const arBtn = createCustomXRButton('immersive-ar', '👁️ Влез в Mixed Reality (AR)', 'ARButton');
+                buttonsContainer.appendChild(arBtn);
+            } else {
+                arStatusEl.textContent = 'Само на Quest 3';
+                arStatusEl.className = 'font-semibold text-slate-400';
+                arDotEl.className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+            }
+
+            // Ако сме на компютър без свързани очила, добавяме информационен бутон
+            if (!isVRSupported && !isARSupported) {
+                const desktopNotice = document.createElement('button');
+                desktopNotice.className = 'px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600/30 to-indigo-600/30 border border-cyan-500/40 text-xs font-medium text-cyan-200 hover:bg-cyan-600/40 transition';
+                desktopNotice.textContent = '💻 Desktop Режим Активен — Отворете на Quest 3 за VR/MR';
+                desktopNotice.onclick = () => {
+                    document.getElementById('guide-panel').classList.remove('hidden');
+                    showToast('Следвайте стъпките в ръководството вдясно');
+                };
+                buttonsContainer.appendChild(desktopNotice);
+            }
+        }
+
+        // Създаване на персонализиран WebXR бутон с поддръжка на Hand Tracking и Local Floor
+        function createCustomXRButton(sessionMode, label, id) {
+            const button = document.createElement('button');
+            button.id = id;
+            button.textContent = label;
+
+            let currentSession = null;
+
+            async function onSessionStarted(session) {
+                session.addEventListener('end', onSessionEnded);
+
+                // Критична логика за Meta Quest 3 Color Passthrough!
+                if (sessionMode === 'immersive-ar') {
+                    activeMode = 'AR';
+                    // Премахваме фона и мъглата, за да се вижда реалната стая през камерите
+                    scene.background = null;
+                    scene.fog = null;
+                    vrEnvironmentGroup.visible = false;
+                } else {
+                    activeMode = 'VR';
+                    scene.background = new THREE.Color(0x07090e);
+                    scene.fog = new THREE.FogExp2(0x07090e, 0.035);
+                    vrEnvironmentGroup.visible = true;
+                }
+
+                updateSpatialTelemetryBoard(`Стартиран ${activeMode} режим`);
+                await renderer.xr.setSession(session);
+                button.textContent = 'Изход от сесията';
+                currentSession = session;
+            }
+
+            function onSessionEnded() {
+                currentSession.removeEventListener('end', onSessionEnded);
+                currentSession = null;
+                activeMode = 'DESKTOP';
+
+                // Възстановяваме VR фона при излизане
+                if (!simulatedPassthrough) {
+                    scene.background = new THREE.Color(0x07090e);
+                    scene.fog = new THREE.FogExp2(0x07090e, 0.035);
+                    vrEnvironmentGroup.visible = true;
+                }
+
+                updateSpatialTelemetryBoard('Връщане в Desktop режим');
+                button.textContent = label;
+            }
+
+            button.onclick = async () => {
+                if (currentSession === null) {
+                    const sessionInit = {
+                        optionalFeatures: [
+                            'local-floor',
+                            'bounded-floor',
+                            'hand-tracking',
+                            'layers'
+                        ]
+                    };
+                    try {
+                        const session = await navigator.xr.requestSession(sessionMode, sessionInit);
+                        onSessionStarted(session);
+                    } catch (err) {
+                        console.error('Грешка при стартиране на WebXR:', err);
+                        showToast('Грешка при стартиране на WebXR сесия');
+                    }
+                } else {
+                    currentSession.end();
+                }
+            };
+
+            return button;
+        }
+
+        // ============================================================================
+        // 8. ПОМОЩНИ ФУНКЦИИ (ЗВУК, ТОУСТ, СЪБИТИЯ)
+        // ============================================================================
+        function playSynthTone(freq = 440, duration = 0.1, type = 'sine') {
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                // Игнорираме аудио грешки преди първи клик
+            }
+        }
+
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast-notification');
+            const text = document.getElementById('toast-text');
+            text.textContent = message;
+            toast.classList.remove('opacity-0');
+            toast.classList.add('opacity-100');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('opacity-100');
+                toast.classList.add('opacity-0');
+            }, 2600);
+        }
+
+        function setupEventListeners() {
+            // Преоразмеряване на прозореца
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // Desktop клик върху 3D обекти
+            renderer.domElement.addEventListener('pointerdown', (event) => {
+                if (renderer.xr.isPresenting) return;
+
+                pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
+                pointer.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+                raycaster.setFromCamera(pointer, camera);
+                const intersects = raycaster.intersectObjects(interactiveObjects, false);
+                if (intersects.length > 0) {
+                    handleObjectInteraction(intersects[0].object);
+                }
+            });
+
+            // UI Бутони
+            document.getElementById('toggle-guide-btn').addEventListener('click', () => {
+                document.getElementById('guide-panel').classList.toggle('hidden');
+            });
+
+            document.getElementById('close-guide-btn').addEventListener('click', () => {
+                document.getElementById('guide-panel').classList.add('hidden');
+            });
+
+            document.getElementById('btn-spawn-orb').addEventListener('click', () => {
+                createEnergyOrb();
+                showToast('Създадена енергийна сфера (симулация на Hand Pinch)');
+                updateSpatialTelemetryBoard('Създадена сфера от менюто');
+            });
+
+            document.getElementById('btn-toggle-passthrough-sim').addEventListener('click', () => {
+                simulatedPassthrough = !simulatedPassthrough;
+                if (simulatedPassthrough) {
+                    scene.background = new THREE.Color(0x1e293b);
+                    vrEnvironmentGroup.visible = false;
+                    showToast('Симулация на Mixed Reality (скрито VR небе и под)');
+                } else {
+                    scene.background = new THREE.Color(0x07090e);
+                    vrEnvironmentGroup.visible = true;
+                    showToast('Възстановено пълно VR обкръжение');
+                }
+            });
+
+            document.getElementById('btn-reset-targets').addEventListener('click', () => {
+                score = 0;
+                document.getElementById('score-display').textContent = '0';
+                spawnShootingTargets();
+                showToast('Мишените са възстановени');
+                updateSpatialTelemetryBoard('Мишените са нулирани');
+            });
+        }
+
+        // ============================================================================
+        // 9. ГЛАВЕН АНИМАЦИОНЕН И РЕНДЪР ЦИКЪЛ (60 - 120 FPS)
+        // ============================================================================
+        function render(timestamp) {
+            const time = timestamp * 0.001;
+
+            // Изчисляване на FPS за диагностичния панел
+            frameCount++;
+            if (timestamp - lastFrameTime >= 1000) {
+                document.getElementById('fps-counter').textContent = frameCount;
+                frameCount = 0;
+                lastFrameTime = timestamp;
+            }
+
+            // Плавна левитация и въртене на 3D скулптурите
+            interactiveObjects.forEach((obj) => {
+                if (obj.userData.type === 'sculpture') {
+                    obj.rotation.y = time * 0.6 + obj.userData.phase;
+                    obj.rotation.x = Math.sin(time * 0.8 + obj.userData.phase) * 0.25;
+                    obj.position.y = obj.userData.baseY + Math.sin(time * 2 + obj.userData.phase) * 0.045;
+                    // Плавно връщане към нормален мащаб след клик
+                    obj.scale.lerp(new THREE.Vector3(1, 1, 1), 0.1);
+                } else if (obj.userData.type === 'target') {
+                    obj.position.y = obj.userData.baseY + Math.sin(time * 3 + obj.userData.phase) * 0.06;
+                }
+            });
+
+            // Анимация на енергийните сфери, създадени с Hand Pinch
+            for (let i = spawnedOrbs.length - 1; i >= 0; i--) {
+                const orb = spawnedOrbs[i];
+                orb.position.add(orb.userData.velocity);
+                orb.rotation.y += 0.02;
+            }
+
+            // Проверка на лазерния лъч на VR контролерите при посочване (Hover)
+            if (renderer.xr.isPresenting) {
+                [controller1, controller2].forEach((ctrl) => {
+                    if (!ctrl) return;
+                    tempMatrix.identity().extractRotation(ctrl.matrixWorld);
+                    raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+                    raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+
+                    const intersects = raycaster.intersectObjects(interactiveObjects, false);
+                    const line = ctrl.children[0];
+                    if (line) {
+                        if (intersects.length > 0) {
+                            line.material.color.setHex(0x34d399);
+                            line.scale.z = intersects[0].distance / 4;
+                        } else {
+                            line.material.color.setHex(0x38bdf8);
+                            line.scale.z = 1;
+                        }
+                    }
+                });
+            } else {
+                controls.update();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Стартиране на приложението
+        init();
+    </script>
+</body>
+</html>
